@@ -1,0 +1,76 @@
+{
+  "name": "Partymap ResenJS",
+  "version": "1.0.0",
+  "description": "Mapa das salas, estilos e horários da festa. Edite este arquivo para montar seu evento.",
+  "defaultRoom": "sub15",
+  "updatedAt": "2026-12-05T00:00:00.000Z",
+  "map": [
+    {
+      "zone": "Pista Principal",
+      "room": "sub15",
+      "title": "Festa de 15 Anos",
+      "skin": "festa-de-15-anos",
+      "genres": ["pop", "hits", "festa", "anos 2000"],
+      "color": "#ff5fa2",
+      "description": "Entrada da debutante, valsas, hits e a pista principal."
+    },
+    {
+      "zone": "Baile",
+      "room": "baile-funk",
+      "title": "Baile Funk",
+      "skin": "baile-funk",
+      "genres": ["funk", "mandelão", "baile", "passinho"],
+      "color": "#ffe600",
+      "description": "Grave no talo, coro e passinho."
+    },
+    {
+      "zone": "Frevo",
+      "room": "frevo",
+      "title": "Frevo & Carnaval",
+      "skin": "frevo",
+      "genres": ["frevo", "maracatu", "carnaval", "samba"],
+      "color": "#ff3b30",
+      "description": "Sombrinha na mão e brass na veia."
+    },
+    {
+      "zone": "Garagem",
+      "room": "desande-automotivo",
+      "title": "Desande Automotivo",
+      "skin": "desande-automotivo",
+      "genres": ["automotivo", "bruxaria", "beat", "montagem"],
+      "color": "#39ff14",
+      "description": "Batida automotiva, subgrave e montagem."
+    },
+    {
+      "zone": "Fluxo",
+      "room": "ritmo-dos-fluxo",
+      "title": "Ritmo dos Fluxo",
+      "skin": "ritmo-dos-fluxo",
+      "genres": ["trap", "fluxo", "rap", "drill"],
+      "color": "#ff2bd6",
+      "description": "Trap, fluxo e verso na cabine."
+    },
+    {
+      "zone": "Lounge",
+      "room": "baile-noturno",
+      "title": "Baile Noturno",
+      "skin": "baile-noturno",
+      "genres": ["house", "night", "electronic", "disco"],
+      "color": "#8a5cff",
+      "description": "Luz baixa, neon e groove pra madrugada."
+    }
+  ],
+  "lineup": [
+    { "time": "20:00", "dj": "DJ Resen", "room": "sub15", "style": "abertura" },
+    { "time": "21:30", "dj": "DJ Mandelão", "room": "baile-funk", "style": "baile funk" },
+    { "time": "23:00", "dj": "Trio do Frevo", "room": "frevo", "style": "frevo" },
+    { "time": "00:30", "dj": "Automotivo Crew", "room": "desande-automotivo", "style": "automotivo" },
+    { "time": "02:00", "dj": "Fluxo Session", "room": "ritmo-dos-fluxo", "style": "trap" },
+    { "time": "03:30", "dj": "Night Selecta", "room": "baile-noturno", "style": "house" }
+  ],
+  "rules": [
+    "Respeite a fila e o próximo DJ.",
+    "Sem spam no chat.",
+    "Volume alto, preconceito baixo."
+  ]
+}

@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="default">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ResenJS — Admin</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .admin-wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .stat { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: rgba(255,255,255,.04); }
+    .stat b { display: block; font-size: 1.6rem; color: var(--accent-3); }
+    .stat span { color: var(--muted); font-size: .76rem; text-transform: uppercase; letter-spacing: .08em; }
+    .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .admin-list { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+    .admin-item { display: flex; gap: 10px; align-items: center; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: rgba(255,255,255,.03); font-size: .82rem; }
+    .admin-item .grow { flex: 1; min-width: 0; }
+    .admin-item small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .admin-item.error { border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+    @media (max-width: 820px) { .admin-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="admin-wrap">
+    <header class="topbar card">
+      <div class="topbar-brand">
+        <span class="brand-small">⚙️ ResenJS Admin</span>
+        <span class="pill">painel</span>
+        <span id="health" class="pill">—</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="refresh" class="btn neon-btn small" type="button">↻ Atualizar</button>
+        <a class="btn ghost small" href="/">← Voltar</a>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="card-title-row"><h2>Resumo</h2><span id="stats-time" class="hint"></span></div>
+      <div id="stats" class="stats-grid"></div>
+    </section>
+
+    <div class="admin-grid">
+      <section class="card">
+        <div class="card-title-row">
+          <h2>Salas</h2>
+          <span id="rooms-count" class="pill">0</span>
+        </div>
+        <div id="rooms" class="admin-list"></div>
+        <form id="room-form" class="inline-form" style="margin-top:12px">
+          <input id="room-name" type="text" maxlength="40" placeholder="nova sala..." />
+          <button class="btn small" type="submit">+ Criar</button>
+        </form>
+        <p id="room-status" class="hint"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-title-row">
+          <h2>Addons</h2>
+          <button id="vibecode" class="btn ghost small" type="button">🧙 Vibecode</button>
+        </div>
+        <div id="addons" class="admin-list"></div>
+        <p id="addons-status" class="hint"></p>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-title-row">
+        <h2>Música no banco</h2>
+        <span id="music-count" class="pill">0</span>
+      </div>
+      <div id="music" class="admin-list"></div>
+    </section>
+
+    <div class="admin-grid">
+      <section class="card">
+        <div class="card-title-row"><h2>Partymap</h2><button id="apply-map" class="btn ghost small" type="button">Aplicar</button></div>
+        <div id="partymap" class="hint">Carregando...</div>
+      </section>
+      <section class="card">
+        <div class="card-title-row"><h2>IA Debug</h2><button id="ia-report" class="btn ghost small" type="button">🤖 Gerar relatório</button></div>
+        <div id="ia" class="hint">Clique para coletar erros, addons e arquivos faltando.</div>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    function make(tag, cls, text) {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text != null) el.textContent = text;
+      return el;
+    }
+
+    function toast(text) {
+      const el = $("toast");
+      el.textContent = text;
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    async function getJSON(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      return data;
+    }
+
+    function stat(label, value) {
+      const box = make("div", "stat");
+      box.appendChild(make("b", null, String(value)));
+      box.appendChild(make("span", null, label));
+      return box;
+    }
+
+    async function loadStats() {
+      try {
+        const data = await getJSON("/api/stats");
+        $("stats").innerHTML = "";
+        $("stats").appendChild(stat("Músicas", data.music || 0));
+        $("stats").appendChild(stat("Salas", data.rooms || 0));
+        $("stats").appendChild(stat("Online", data.online || 0));
+        $("stats").appendChild(stat("Addons", data.addons?.total || 0));
+        $("stats").appendChild(stat("Erros addon", data.addons?.errors || 0));
+        $("stats-time").textContent = `atualizado ${new Date().toLocaleTimeString()}`;
+        $("health").textContent = "online";
+        $("health").style.color = "var(--ok)";
+      } catch (err) {
+        $("health").textContent = "offline";
+        $("health").style.color = "var(--danger)";
+      }
+    }
+
+    async function loadRooms() {
+      try {
+        const rooms = await getJSON("/api/rooms");
+        $("rooms-count").textContent = String(rooms.length);
+        const list = $("rooms");
+        list.innerHTML = "";
+        if (!rooms.length) list.appendChild(make("div", "empty", "Nenhuma sala."));
+        for (const room of rooms) {
+          const item = make("div", "admin-item");
+          const info = make("div", "grow");
+          info.appendChild(make("strong", null, room.name));
+          info.appendChild(
+            make(
+              "small",
+              null,
+              `${room.users} usuário(s) • ${room.playlist} faixa(s) • ${room.now || "nada tocando"}`
+            )
+          );
+          item.appendChild(info);
+          const open = make("a", "btn small", "Abrir");
+          open.href = `/?room=${encodeURIComponent(room.name)}`;
+          item.appendChild(open);
+          list.appendChild(item);
+        }
+      } catch (err) {
+        $("rooms").innerHTML = "";
+        $("rooms").appendChild(make("div", "empty", err.message));
+      }
+    }
+
+    async function loadAddons() {
+      try {
+        const data = await getJSON("/api/addons");
+        const list = $("addons");
+        list.innerHTML = "";
+        for (const addon of data.addons || []) {
+          const item = make("div", "admin-item" + (addon.status === "error" ? " error" : ""));
+          const info = make("div", "grow");
+          info.appendChild(make("strong", null, `${addon.icon || "🧩"} ${addon.name}`));
+          info.appendChild(
+            make("small", null, `${addon.file} • ${addon.status}${addon.client ? ` • ${addon.client}` : ""}`)
+          );
+          item.appendChild(info);
+          list.appendChild(item);
+        }
+        $("addons-status").textContent = `${data.summary?.ok || 0}/${data.summary?.total || 0} ok • ${
+          data.summary?.loadErrors || 0
+        } erro(s) de load`;
+      } catch (err) {
+        $("addons-status").textContent = err.message;
+      }
+    }
+
+    async function loadMusic() {
+      try {
+        const rows = await getJSON("/api/music");
+        $("music-count").textContent = String(rows.length);
+        const list = $("music");
+        list.innerHTML = "";
+        if (!rows.length) list.appendChild(make("div", "empty", "Banco vazio."));
+        for (const row of rows.slice(0, 80)) {
+          const item = make("div", "admin-item");
+          const info = make("div", "grow");
+          info.appendChild(make("strong", null, row.title || row.url));
+          info.appendChild(make("small", null, `#${row.id} • ${row.addedBy || "?"} • ${row.url}`));
+          item.appendChild(info);
+          const del = make("button", "btn ghost small", "✕");
+          del.type = "button";
+          del.addEventListener("click", async () => {
+            try {
+              await getJSON(`/api/music/${row.id}`, { method: "DELETE" });
+              await loadMusic();
+              toast("Música removida");
+            } catch (err) {
+              toast(err.message);
+            }
+          });
+          item.appendChild(del);
+          list.appendChild(item);
+        }
+      } catch (err) {
+        $("music").innerHTML = "";
+        $("music").appendChild(make("div", "empty", err.message));
+      }
+    }
+
+    async function loadPartymap() {
+      try {
+        const data = await getJSON("/api/partymap");
+        $("partymap").textContent = `${data.name || "partymap.ppl"} • ${(data.map || []).length} zona(s) • ${
+          (data.lineup || []).length
+        } atração(ões)`;
+      } catch (err) {
+        $("partymap").textContent = err.message;
+      }
+    }
+
+    $("refresh").addEventListener("click", () => {
+      loadStats();
+      loadRooms();
+      loadAddons();
+      loadMusic();
+      loadPartymap();
+    });
+
+    $("room-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = $("room-name").value.trim();
+      if (!name) return;
+      try {
+        const data = await getJSON("/api/rooms", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name })
+        });
+        $("room-status").textContent = data.created ? `Sala ${data.room.name} criada.` : "Sala já existia.";
+        $("room-name").value = "";
+        loadRooms();
+        loadStats();
+      } catch (err) {
+        $("room-status").textContent = err.message;
+      }
+    });
+
+    $("vibecode").addEventListener("click", async () => {
+      $("addons-status").textContent = "Escaneando addons...";
+      try {
+        const report = await getJSON("/api/addons/vibecode", { method: "POST" });
+        $("addons-status").textContent = `OK ${report.summary?.ok || 0} • corrigidos ${
+          report.summary?.fixed || 0
+        } • erros ${report.summary?.errors || 0}`;
+        toast("Vibecode concluído");
+      } catch (err) {
+        $("addons-status").textContent = err.message;
+      }
+    });
+
+    $("apply-map").addEventListener("click", async () => {
+      try {
+        const data = await getJSON("/api/partymap/apply", { method: "POST" });
+        toast(`${(data.created || []).length} sala(s) do mapa prontas`);
+        loadRooms();
+        loadStats();
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+
+    $("ia-report").addEventListener("click", async () => {
+      $("ia").textContent = "Coletando...";
+      try {
+        const report = await getJSON("/api/ia-debug/report");
+        const s = report.summary || {};
+        $("ia").textContent = `Saúde: ${s.healthy ? "ok" : "atenção"} • arquivos faltando: ${
+          s.missingFiles || 0
+        } • erros Ninfa: ${s.ninfa?.errors || 0} • addons: ${s.addons?.ok || 0}/${
+          s.addons?.total || 0
+        } ok`;
+        toast("Relatório salvo em addons/.ia-agent-debug-report.md");
+      } catch (err) {
+        $("ia").textContent = err.message;
+      }
+    });
+
+    $("refresh").click();
+    setInterval(loadStats, 10000);
+  </script>
+</body>
+</html>

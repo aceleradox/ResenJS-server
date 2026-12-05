@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="default">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ResenJS — Partymap</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .map-wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .map-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+    .zone { border-left: 4px solid var(--zone-color, var(--accent)); }
+    .zone h3 { font-size: 1.05rem; margin-bottom: 4px; }
+    .zone small { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.08em; }
+    .zone p { color: var(--muted); font-size: 0.84rem; margin: 8px 0 12px; }
+    .zone .addon-tags { margin-bottom: 12px; }
+    .lineup { display: flex; flex-direction: column; gap: 8px; }
+    .lineup-row { display: grid; grid-template-columns: 70px 1fr 1fr 1fr; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.84rem; background: rgba(255,255,255,.035); }
+    .lineup-row b { color: var(--accent-2); }
+    @media (max-width: 640px) { .lineup-row { grid-template-columns: 56px 1fr; } .lineup-row .hide-sm { display:none; } }
+  </style>
+</head>
+<body>
+  <div class="map-wrap">
+    <header class="topbar card">
+      <div class="topbar-brand">
+        <span class="brand-small">🗺️ Partymap</span>
+        <span id="map-name" class="pill">partymap.ppl</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="apply" class="btn neon-btn small" type="button">Criar salas do mapa</button>
+        <a class="btn ghost small" href="/">← Voltar</a>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="card-title-row">
+        <h2>Mapa da festa</h2>
+        <span id="updated" class="hint"></span>
+      </div>
+      <p id="description" class="hint"></p>
+      <div id="map-grid" class="map-grid"><div class="empty">Carregando partymap...</div></div>
+      <p id="status" class="hint" style="margin-top:12px"></p>
+    </section>
+
+    <section class="card">
+      <div class="card-title-row"><h2>Lineup</h2><span class="hint">horários e salas</span></div>
+      <div id="lineup" class="lineup"><div class="empty">Sem lineup.</div></div>
+    </section>
+
+    <section class="card">
+      <div class="card-title-row"><h2>Regras</h2></div>
+      <ul id="rules" style="padding-left:20px;display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:.88rem"></ul>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let mapData = null;
+
+    function make(tag, cls, text) {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text != null) el.textContent = text;
+      return el;
+    }
+
+    function toast(text) {
+      const el = $("toast");
+      el.textContent = text;
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function render(data) {
+      mapData = data;
+      $("map-name").textContent = data.name || "partymap.ppl";
+      $("description").textContent = data.description || "";
+      $("updated").textContent = data.updatedAt ? `atualizado: ${new Date(data.updatedAt).toLocaleString()}` : "";
+
+      const grid = $("map-grid");
+      grid.innerHTML = "";
+      for (const zone of data.map || []) {
+        const card = make("div", "card zone");
+        card.style.setProperty("--zone-color", zone.color || "var(--accent)");
+        card.appendChild(make("small", null, zone.zone || "Zona"));
+        card.appendChild(make("h3", null, zone.title || zone.room));
+        card.appendChild(make("p", null, zone.description || ""));
+        const tags = make("div", "addon-tags");
+        for (const genre of zone.genres || []) tags.appendChild(make("span", "addon-tag", genre));
+        card.appendChild(tags);
+        const actions = make("div", "addon-row");
+        const open = make("button", "btn small", "Entrar na sala");
+        open.type = "button";
+        open.addEventListener("click", () => {
+          location.href = `/?room=${encodeURIComponent(zone.room || zone.title)}`;
+        });
+        actions.appendChild(open);
+        card.appendChild(actions);
+        grid.appendChild(card);
+      }
+
+      const lineup = $("lineup");
+      lineup.innerHTML = "";
+      if (!(data.lineup || []).length) lineup.appendChild(make("div", "empty", "Sem lineup."));
+      for (const item of data.lineup || []) {
+        const row = make("div", "lineup-row");
+        row.appendChild(make("b", null, item.time || "--:--"));
+        row.appendChild(make("span", null, item.dj || "DJ"));
+        row.appendChild(make("span", "hide-sm", item.style || ""));
+        row.appendChild(make("span", "hide-sm", item.room || ""));
+        lineup.appendChild(row);
+      }
+
+      const rules = $("rules");
+      rules.innerHTML = "";
+      for (const rule of data.rules || []) {
+        const li = document.createElement("li");
+        li.textContent = rule;
+        rules.appendChild(li);
+      }
+    }
+
+    async function load() {
+      try {
+        const response = await fetch("/api/partymap");
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        render(data);
+      } catch (err) {
+        $("map-grid").innerHTML = "";
+        $("map-grid").appendChild(make("div", "empty", `Falha: ${err.message}`));
+      }
+    }
+
+    $("apply").addEventListener("click", async () => {
+      try {
+        const response = await fetch("/api/partymap/apply", { method: "POST" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        const created = (data.created || []).filter((item) => !item.existed).length;
+        $("status").textContent = `${created} sala(s) criada(s). Total: ${(data.rooms || []).length}.`;
+        toast("Salas do partymap prontas");
+      } catch (err) {
+        $("status").textContent = `Falha: ${err.message}`;
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

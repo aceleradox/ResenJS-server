@@ -1,0 +1,47 @@
+{
+  "id": "sub15",
+  "name": "Rádio Sub15",
+  "tagline": "A rádio da festa de 15 anos",
+  "defaultRoom": "sub15",
+  "skin": "festa-de-15-anos",
+  "note": "Troque/complemente os streams abaixo com as URLs da sua rádio. O addon Rádio Online carrega este arquivo automaticamente.",
+  "stations": [
+    {
+      "name": "Sub15 Hits",
+      "genre": "pop / hits / anos 2000",
+      "url": "https://ice1.somafm.com/poptron-128-mp3"
+    },
+    {
+      "name": "Sub15 Pista",
+      "genre": "dance / party",
+      "url": "https://ice1.somafm.com/beatblender-128-mp3"
+    },
+    {
+      "name": "Sub15 Lounge",
+      "genre": "chill / recepção",
+      "url": "https://ice1.somafm.com/groovesalad-128-mp3"
+    },
+    {
+      "name": "Sub15 World",
+      "genre": "frevo / carnaval / world",
+      "url": "https://ice1.somafm.com/suburbsofgoa-128-mp3"
+    },
+    {
+      "name": "Sub15 Night",
+      "genre": "eletrônico / madrugada",
+      "url": "https://ice1.somafm.com/defcon-128-mp3"
+    }
+  ],
+  "playlists": [
+    {
+      "name": "Entrada da debutante",
+      "style": "elegante",
+      "suggestions": ["valsa", "pop romântico", "hit dos anos 2000"]
+    },
+    {
+      "name": "Pista principal",
+      "style": "animada",
+      "suggestions": ["funk", "frevo", "automotivo", "hits"]
+    }
+  ]
+}

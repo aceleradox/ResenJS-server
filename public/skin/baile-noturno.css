@@ -1,0 +1,66 @@
+/* skin: Baile Noturno — rosa neon, violeta e azul profundo */
+html[data-theme="baile-noturno"],
+:root {
+  --bg: #050713;
+  --bg-2: #0a0f24;
+  --bg-3: #121936;
+  --panel: rgba(138, 92, 255, 0.07);
+  --panel-solid: #10162e;
+  --panel-2: #070a19;
+  --text: #eef4ff;
+  --muted: #94a0c8;
+  --border: rgba(138, 92, 255, 0.22);
+  --border-strong: rgba(138, 92, 255, 0.44);
+  --accent: #ff2e88;
+  --accent-2: #8a5cff;
+  --accent-3: #00d4ff;
+  --danger: #ff2e88;
+  --ok: #00d4ff;
+  --neon-hue: 322;
+  --display-font: "Arial Black", Impact, var(--font);
+}
+
+html[data-theme="baile-noturno"] body {
+  background:
+    radial-gradient(circle at 18% 0%, rgba(255, 46, 136, 0.2), transparent 42%),
+    radial-gradient(circle at 82% 10%, rgba(0, 212, 255, 0.16), transparent 46%),
+    radial-gradient(circle at 50% 100%, rgba(138, 92, 255, 0.18), transparent 52%),
+    linear-gradient(155deg, #040611, #0b1026 55%, #03040c);
+}
+
+html[data-theme="baile-noturno"] .brand h1 {
+  background: linear-gradient(90deg, #ff2e88, #8a5cff, #00d4ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+html[data-theme="baile-noturno"] .card {
+  border-color: rgba(138, 92, 255, 0.24);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.65), inset 0 0 36px rgba(138, 92, 255, 0.035);
+}
+
+html[data-theme="baile-noturno"] .card h2 {
+  color: #8a5cff;
+  text-shadow: 0 0 14px rgba(138, 92, 255, 0.5);
+}
+
+html[data-theme="baile-noturno"] .neon-btn {
+  background: linear-gradient(180deg, #ff2e88, #8a5cff);
+  border-color: rgba(0, 212, 255, 0.55);
+  box-shadow: 0 0 calc(9px + var(--beat) * 32px) rgba(138, 92, 255, 0.55);
+}
+
+html[data-theme="baile-noturno"] .room-item .room-dot {
+  background: #00d4ff;
+  box-shadow: 0 0 14px #00d4ff;
+}
+
+html[data-theme="baile-noturno"] .playlist-item.current {
+  border-color: rgba(138, 92, 255, 0.9);
+  background: rgba(138, 92, 255, 0.14);
+}
+
+html[data-theme="baile-noturno"] .brand-badge {
+  color: #00d4ff;
+  border-color: rgba(0, 212, 255, 0.6);
+}

@@ -1,0 +1,67 @@
+/* skin: Desande Automotivo — verde neon, ciano e magenta */
+html[data-theme="desande-automotivo"],
+:root {
+  --bg: #020703;
+  --bg-2: #06140a;
+  --bg-3: #0a1f10;
+  --panel: rgba(57, 255, 20, 0.06);
+  --panel-solid: #08180d;
+  --panel-2: #030a05;
+  --text: #eafff0;
+  --muted: #8bbf9c;
+  --border: rgba(57, 255, 20, 0.2);
+  --border-strong: rgba(57, 255, 20, 0.42);
+  --accent: #39ff14;
+  --accent-2: #00e5ff;
+  --accent-3: #ff00ff;
+  --danger: #ff2d6f;
+  --ok: #39ff14;
+  --neon-hue: 110;
+  --display-font: "Arial Black", Impact, var(--font);
+}
+
+html[data-theme="desande-automotivo"] body {
+  background:
+    radial-gradient(circle at 15% 0%, rgba(57, 255, 20, 0.2), transparent 38%),
+    radial-gradient(circle at 88% 15%, rgba(255, 0, 255, 0.16), transparent 42%),
+    repeating-linear-gradient(90deg, rgba(57, 255, 20, 0.03) 0 1px, transparent 1px 60px),
+    linear-gradient(145deg, #020703, #07180c 55%, #010402);
+}
+
+html[data-theme="desande-automotivo"] .brand h1 {
+  background: linear-gradient(90deg, #39ff14, #00e5ff, #ff00ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+html[data-theme="desande-automotivo"] .card {
+  border-color: rgba(57, 255, 20, 0.24);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), inset 0 0 30px rgba(57, 255, 20, 0.03);
+}
+
+html[data-theme="desande-automotivo"] .card h2 {
+  color: #39ff14;
+  text-shadow: 0 0 12px rgba(57, 255, 20, 0.5);
+}
+
+html[data-theme="desande-automotivo"] .neon-btn {
+  color: #031004;
+  text-shadow: none;
+  background: linear-gradient(180deg, #39ff14, #14a800);
+  border-color: rgba(57, 255, 20, 0.9);
+  box-shadow: 0 0 calc(10px + var(--beat) * 34px) rgba(57, 255, 20, 0.6);
+}
+
+html[data-theme="desande-automotivo"] input[type="range"] {
+  background: linear-gradient(90deg, #39ff14, #00e5ff, #ff00ff);
+}
+
+html[data-theme="desande-automotivo"] .room-item .room-dot {
+  background: #00e5ff;
+  box-shadow: 0 0 14px #00e5ff;
+}
+
+html[data-theme="desande-automotivo"] .playlist-item.current {
+  border-color: #39ff14;
+  box-shadow: 0 0 calc(8px + var(--beat) * 24px) rgba(57, 255, 20, 0.25);
+}

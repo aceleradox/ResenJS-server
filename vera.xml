@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<resenjs>
+  <app>
+    <name>ResenJS Vera</name>
+    <version>1.0.0</version>
+    <description>Manifesto da instância Vera: salas, skins, rádio, partymap e addons.</description>
+  </app>
+
+  <profile file="servercom.sub15" />
+
+  <partymap file="partymap.ppl" defaultRoom="sub15" />
+
+  <radio file="radiostation.sub15">
+    <station name="Sub15 Hits" genre="pop/hits" />
+    <station name="Sub15 Pista" genre="dance/party" />
+    <station name="Sub15 Lounge" genre="chill/recepção" />
+    <station name="Sub15 World" genre="frevo/carnaval" />
+    <station name="Sub15 Night" genre="eletrônico" />
+  </radio>
+
+  <skins folder="public/skin">
+    <skin id="baile-funk" file="baile-funk.css" />
+    <skin id="frevo" file="frevo.css" />
+    <skin id="desande-automotivo" file="desande-automotivo.css" />
+    <skin id="ritmo-dos-fluxo" file="ritmo-dos-fluxo.css" />
+    <skin id="baile-noturno" file="baile-noturno.css" />
+    <skin id="festa-de-15-anos" file="festa-de-15-anos.css" />
+  </skins>
+
+  <addons folder="addons">
+    <addon id="addontect" file="addontect.js" role="detector" />
+    <addon id="vibecode" file="vibecode.js" role="fixer" />
+    <addon id="mp3" file="mp3.js" role="media" />
+    <addon id="live" file="live.js" role="media" />
+    <addon id="spotify" file="spotify.js" role="media" />
+    <addon id="radio" file="radio.js" role="media" />
+    <addon id="mixxx" file="mixxx.js" role="dj" />
+    <addon id="audiocapture" file="audiocapture.js" role="capture" />
+    <addon id="themes" file="themes.js" role="skin" />
+    <addon id="visualizer" file="visualizer.js" role="visual" />
+    <addon id="javascript-connect" file="javascript-connect.js" role="sdk" />
+  </addons>
+
+  <rooms default="sub15">
+    <room name="sub15" skin="festa-de-15-anos" title="Festa de 15 Anos" />
+    <room name="baile-funk" skin="baile-funk" title="Baile Funk" />
+    <room name="frevo" skin="frevo" title="Frevo &amp; Carnaval" />
+    <room name="desande-automotivo" skin="desande-automotivo" title="Desande Automotivo" />
+    <room name="ritmo-dos-fluxo" skin="ritmo-dos-fluxo" title="Ritmo dos Fluxo" />
+    <room name="baile-noturno" skin="baile-noturno" title="Baile Noturno" />
+  </rooms>
+
+  <neon>
+    <beatReactive>true</beatReactive>
+    <buttonsFollowMusic>true</buttonsFollowMusic>
+    <fallbackBpm>128</fallbackBpm>
+  </neon>
+
+  <connect sdk="public/js-connect.js" demo="public/connect.html" />
+</resenjs>

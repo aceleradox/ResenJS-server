@@ -1,0 +1,72 @@
+/* skin: Frevo — vermelho, amarelo e azul de sombrinha */
+html[data-theme="frevo"],
+:root {
+  --bg: #120507;
+  --bg-2: #21090d;
+  --bg-3: #2b0d12;
+  --panel: rgba(255, 59, 48, 0.07);
+  --panel-solid: #260a0f;
+  --panel-2: #170507;
+  --text: #fff6e8;
+  --muted: #d3a89a;
+  --border: rgba(255, 204, 0, 0.2);
+  --border-strong: rgba(255, 204, 0, 0.4);
+  --accent: #ff3b30;
+  --accent-2: #ffcc00;
+  --accent-3: #00c2ff;
+  --danger: #ff3b30;
+  --ok: #ffcc00;
+  --neon-hue: 5;
+  --display-font: Georgia, "Times New Roman", serif;
+}
+
+html[data-theme="frevo"] body {
+  background:
+    radial-gradient(circle at 20% 0%, rgba(255, 59, 48, 0.28), transparent 42%),
+    radial-gradient(circle at 85% 12%, rgba(0, 194, 255, 0.2), transparent 45%),
+    radial-gradient(circle at 60% 100%, rgba(255, 204, 0, 0.16), transparent 45%),
+    linear-gradient(160deg, #100406, #22090e 55%, #0b0304);
+}
+
+html[data-theme="frevo"] body::after {
+  background-image:
+    repeating-linear-gradient(115deg, rgba(255, 204, 0, 0.05) 0 10px, transparent 10px 26px),
+    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+}
+
+html[data-theme="frevo"] .brand h1 {
+  background: linear-gradient(90deg, #ff3b30, #ffcc00, #00c2ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+html[data-theme="frevo"] .card {
+  border-color: rgba(255, 204, 0, 0.28);
+  background: linear-gradient(180deg, rgba(255, 204, 0, 0.06), rgba(0, 0, 0, 0.25));
+}
+
+html[data-theme="frevo"] .card h2 {
+  color: #ffcc00;
+  font-family: var(--display-font);
+  letter-spacing: 0.04em;
+}
+
+html[data-theme="frevo"] .neon-btn {
+  background: linear-gradient(180deg, #ff3b30, #c42118);
+  border-color: rgba(255, 204, 0, 0.7);
+  box-shadow: 0 0 calc(8px + var(--beat) * 28px) rgba(255, 59, 48, 0.55);
+}
+
+html[data-theme="frevo"] .room-item .room-dot {
+  background: #ffcc00;
+  box-shadow: 0 0 12px #ffcc00;
+}
+
+html[data-theme="frevo"] .brand-badge {
+  color: #ffcc00;
+  border-color: #ffcc00;
+}
+
+html[data-theme="frevo"] .chat-message.system {
+  color: #ffcc00;
+}

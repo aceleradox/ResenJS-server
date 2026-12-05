@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="default">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ResenJS — JavaScript Connect</title>
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .connect-wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .connect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .connect-grid textarea { min-height: 100px; }
+    .connect-grid pre { max-height: 240px; }
+    .state-box { font-family: ui-monospace, Consolas, monospace; font-size: 0.74rem; line-height: 1.45; }
+    @media (max-width: 760px) { .connect-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="connect-wrap">
+    <header class="topbar card">
+      <div class="topbar-brand">
+        <span class="brand-small">🧩 ResenJS Connect</span>
+        <span class="pill">SDK JavaScript</span>
+        <span id="conn-status" class="pill">desconectado</span>
+      </div>
+      <div class="topbar-actions">
+        <a class="btn ghost small" href="/">← Voltar ao ResenJS</a>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="card-title-row">
+        <h2>Conectar outro site</h2>
+        <span class="hint">Mesmo servidor, mesma sala, mesma jam.</span>
+      </div>
+      <div class="connect-grid">
+        <div>
+          <label class="field"><span>Servidor</span><input id="server" type="text" value="" /></label>
+          <label class="field"><span>Sala</span><input id="room" type="text" value="party" /></label>
+          <label class="field"><span>Nome do site/usuário</span><input id="user" type="text" value="Site Externo" /></label>
+          <div class="addon-row">
+            <button id="connect" class="btn neon-btn" type="button">Conectar</button>
+            <button id="disconnect" class="btn ghost" type="button">Desconectar</button>
+          </div>
+          <p id="message" class="hint"></p>
+        </div>
+        <div>
+          <label class="field"><span>Adicionar mídia</span><input id="media" type="text" placeholder="YouTube / Spotify / MP3 / rádio" /></label>
+          <div class="addon-row">
+            <button id="add" class="btn" type="button">+ Fila</button>
+            <button id="play" class="btn" type="button">▶</button>
+            <button id="pause" class="btn" type="button">⏸</button>
+            <button id="next" class="btn" type="button">⏭</button>
+            <button id="prev" class="btn" type="button">⏮</button>
+          </div>
+          <label class="field" style="margin-top:12px"><span>Chat</span><input id="chat" type="text" placeholder="Salve!" /></label>
+          <button id="send" class="btn small" type="button">Enviar</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="connect-grid">
+      <div class="card">
+        <div class="card-title-row"><h2>Tocando agora</h2><span id="now-type" class="badge">—</span></div>
+        <h3 id="now" style="font-size:1.2rem;margin-bottom:6px">—</h3>
+        <p id="now-meta" class="hint">—</p>
+        <div id="chat-log" class="chat-messages" style="height:220px;margin-top:12px"></div>
+      </div>
+      <div class="card">
+        <div class="card-title-row"><h2>Estado da sala</h2><span class="hint">evento: state</span></div>
+        <pre id="state" class="addon-code state-box">{}</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title-row"><h2>Snippet</h2><button id="copy" class="btn ghost small" type="button">Copiar</button></div>
+      <pre id="snippet" class="addon-code">Carregando...</pre>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js-connect.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    $("server").value = location.origin;
+    let resen = null;
+
+    function toast(text) {
+      const el = $("toast");
+      el.textContent = text;
+      el.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove("show"), 3000);
+    }
+
+    function setStatus(text, ok) {
+      const el = $("conn-status");
+      el.textContent = text;
+      el.style.color = ok ? "var(--ok)" : "";
+    }
+
+    function addChat(message) {
+      if (!message) return;
+      const box = $("chat-log");
+      const div = document.createElement("div");
+      div.className = "chat-message" + (message.isSystem ? " system" : "");
+      div.style.setProperty("--user-color", message.color || "var(--accent)");
+      div.textContent = `${message.emoji || "💬"} ${message.username || "?"}: ${message.message || ""}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function create() {
+      if (resen) resen.disconnect();
+      resen = new ResenConnect({
+        server: $("server").value.trim() || location.origin,
+        room: $("room").value.trim() || "party",
+        user: $("user").value.trim() || "Site Externo"
+      });
+
+      resen.on("connect", () => setStatus("conectado", true));
+      resen.on("disconnect", () => setStatus("desconectado", false));
+      resen.on("joined", (payload) => {
+        setStatus(`sala ${payload.room}`, true);
+        $("message").textContent = `Conectado como ${payload.user}.`;
+      });
+      resen.on("denied", () => {
+        setStatus("negado", false);
+        $("message").textContent = "O administrador negou a entrada.";
+      });
+      resen.on("error", (err) => {
+        setStatus("erro", false);
+        $("message").textContent = err.message || String(err);
+      });
+      resen.on("state", (state) => {
+        $("state").textContent = JSON.stringify(state, null, 2);
+        const item = state.item;
+        $("now").textContent = item ? item.title || item.url : "Nada tocando";
+        $("now-type").textContent = item ? item.type : "—";
+        $("now-meta").textContent = item
+          ? `por ${item.addedBy || "?"} • ${state.playing ? "tocando" : "pausado"}`
+          : "—";
+      });
+      resen.on("message", addChat);
+      resen.on("chatHistory", (messages) => {
+        $("chat-log").innerHTML = "";
+        (messages || []).forEach(addChat);
+      });
+      resen.on("addResult", (result) => {
+        toast(result.ok ? "Adicionado à fila" : result.reason || "Não adicionou");
+      });
+      resen.on("capture", (payload) => toast(`🔴 ${payload.name} transmitindo`));
+    }
+
+    $("connect").addEventListener("click", create);
+    $("disconnect").addEventListener("click", () => resen && resen.disconnect());
+    $("add").addEventListener("click", () => {
+      if (!resen) create();
+      resen.add($("media").value.trim());
+      $("media").value = "";
+    });
+    $("play").addEventListener("click", () => resen && resen.play());
+    $("pause").addEventListener("click", () => resen && resen.pause());
+    $("next").addEventListener("click", () => resen && resen.next());
+    $("prev").addEventListener("click", () => resen && resen.prev());
+    $("send").addEventListener("click", () => {
+      if (!resen) create();
+      resen.chat($("chat").value.trim());
+      $("chat").value = "";
+    });
+    $("chat").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") $("send").click();
+    });
+
+    fetch("/api/connect/snippet").then((r) => r.text()).then((text) => {
+      $("snippet").textContent = text;
+    }).catch(() => {});
+
+    $("copy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("snippet").textContent);
+        toast("Snippet copiado");
+      } catch (_) {
+        toast("Selecione e copie manualmente");
+      }
+    });
+
+    create();
+  </script>
+</body>
+</html>

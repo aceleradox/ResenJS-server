@@ -1,0 +1,921 @@
+#!/usr/bin/env node
+/*
+ * ninfa.code — ResenJS Ninfa
+ * ------------------------------------------------------------------
+ * Duas funções para depurar o ResenJS (e qualquer app):
+ *
+ *   1. Converte requests/valores em HEX (com dump estilo terminal).
+ *   2. Traduz logs de console em diagnósticos legíveis para a IA
+ *      detectar a causa provável e a correção.
+ *
+ * Uso como módulo:
+ *   const ninfa = require("./ninfa.code");
+ *   ninfa.toHex("oi");
+ *   ninfa.requestToHex(req, body);
+ *   ninfa.translateLog(textoDoConsole);
+ *
+ * Uso como CLI:
+ *   node ninfa.code --hex "GET /api/rooms"
+ *   node ninfa.code --decode "47 45 54"
+ *   node ninfa.code --request request.http
+ *   node ninfa.code --log server.log
+ *   type server.log | node ninfa.code --log -
+ *   node ninfa.code --log server.log --json
+ *   node ninfa.code --log server.log --out ninfa-report.md
+ */
+
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+
+const VERSION = "1.0.0";
+const MAX_BYTES = 4 * 1024 * 1024;
+
+// ==================================================================
+// HEX
+// ==================================================================
+
+function clampInt(value, min, max, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+
+function toBuffer(value, encoding) {
+  if (Buffer.isBuffer(value)) return value;
+  if (value instanceof Uint8Array) return Buffer.from(value);
+  if (value instanceof ArrayBuffer) return Buffer.from(value);
+  if (value === undefined || value === null) return Buffer.from(String(value), "utf8");
+  if (typeof value === "string") return Buffer.from(value, encoding || "utf8");
+  if (typeof value === "object") {
+    try {
+      return Buffer.from(JSON.stringify(value, null, 2), "utf8");
+    } catch (_) {
+      return Buffer.from(String(value), "utf8");
+    }
+  }
+  return Buffer.from(String(value), "utf8");
+}
+
+function toHex(value, options) {
+  const opts = Object.assign(
+    { spaced: true, uppercase: true, prefix: false, separator: null, encoding: "utf8" },
+    options || {}
+  );
+
+  const buffer = toBuffer(value, opts.encoding);
+  let text = buffer.toString("hex");
+  if (opts.uppercase !== false) text = text.toUpperCase();
+
+  const sep = opts.separator != null ? String(opts.separator) : opts.spaced ? " " : "";
+  if (sep) text = text.replace(/(..)(?=.)/g, `$1${sep}`);
+  if (opts.prefix) {
+    text = text
+      .split(sep || " ")
+      .filter(Boolean)
+      .map((pair) => `0x${pair}`)
+      .join(sep || " ");
+  }
+
+  return text;
+}
+
+function normalizeHex(input) {
+  let raw = String(input == null ? "" : input).trim();
+  raw = raw.replace(/^0x/i, "");
+  raw = raw.replace(/\\x/g, "").replace(/0x/gi, "");
+  raw = raw.replace(/[^0-9a-fA-F]/g, "");
+  if (raw.length % 2 !== 0) raw = raw.slice(0, -1) || "0";
+  return raw;
+}
+
+function fromHex(input, encoding) {
+  const raw = normalizeHex(input);
+  return Buffer.from(raw, "hex").toString(encoding || "utf8");
+}
+
+function hexDump(value, options) {
+  const opts = Object.assign(
+    { width: 16, uppercase: true, offsetStart: 0, showAscii: true, encoding: "utf8" },
+    options || {}
+  );
+
+  const buffer = toBuffer(value, opts.encoding);
+  if (!buffer.length) return "(vazio)";
+
+  const width = clampInt(opts.width, 1, 32, 16);
+  const uppercase = opts.uppercase !== false;
+  let offsetStart = Number(opts.offsetStart) || 0;
+  const lines = [];
+
+  for (let offset = 0; offset < buffer.length; offset += width) {
+    const chunk = buffer.subarray(offset, offset + width);
+    let hex = "";
+    for (let i = 0; i < chunk.length; i++) {
+      const pair = chunk[i].toString(16).padStart(2, "0");
+      hex += (uppercase ? pair.toUpperCase() : pair) + " ";
+    }
+    hex = hex.trimEnd();
+
+    let line = `${(offsetStart + offset).toString(16).padStart(8, "0")}  ${hex}`;
+    if (opts.showAscii !== false) {
+      let ascii = "";
+      for (let i = 0; i < chunk.length; i++) {
+        const byte = chunk[i];
+        ascii += byte >= 0x20 && byte <= 0x7e ? String.fromCharCode(byte) : ".";
+      }
+      line += "  ".padEnd(Math.max(2, width * 3 - hex.length + 2)) + `|${ascii}|`;
+    }
+    lines.push(line);
+  }
+
+  return lines.join("\n");
+}
+
+function logToHex(text, options) {
+  return toHex(text == null ? "" : String(text), Object.assign({ spaced: true }, options || {}));
+}
+
+// ==================================================================
+// REQUEST -> HEX
+// ==================================================================
+
+function headerObject(headers) {
+  if (!headers) return {};
+  if (typeof headers.forEach === "function" && !Array.isArray(headers)) {
+    const out = {};
+    headers.forEach((value, key) => {
+      out[String(key)] = value;
+    });
+    return out;
+  }
+  if (typeof headers.toJSON === "function") return headers.toJSON();
+  return Object.assign({}, headers);
+}
+
+function bodyToBuffer(body) {
+  if (body === undefined || body === null || body === "") return Buffer.alloc(0);
+  if (Buffer.isBuffer(body)) return body;
+  if (body instanceof Uint8Array || body instanceof ArrayBuffer) return toBuffer(body);
+  if (typeof body === "string") return Buffer.from(body, "utf8");
+  try {
+    return Buffer.from(JSON.stringify(body, null, 2), "utf8");
+  } catch (_) {
+    return Buffer.from(String(body), "utf8");
+  }
+}
+
+function parseRawRequest(raw) {
+  const text = String(raw == null ? "" : raw);
+  const match = text.match(/\r?\n\r?\n/);
+  const head = match ? text.slice(0, match.index) : text;
+  const body = match ? text.slice(match.index + match[0].length) : "";
+  const lines = head.split(/\r?\n/);
+  const requestLine = lines.shift() || "";
+  const parts = requestLine.trim().split(/\s+/);
+  const headers = {};
+
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const index = line.indexOf(":");
+    if (index === -1) continue;
+    headers[line.slice(0, index).trim()] = line.slice(index + 1).trim();
+  }
+
+  return {
+    method: parts[0] || "GET",
+    url: parts[1] || "/",
+    version: parts[2] || "HTTP/1.1",
+    headers,
+    body
+  };
+}
+
+function normalizeRequest(req, body) {
+  if (typeof req === "string") return parseRawRequest(req);
+
+  const model = Object.assign({}, req || {});
+  const headers = headerObject(model.headers || (typeof model.getHeaders === "function" ? model.getHeaders() : null));
+  const method = String(model.method || "GET").toUpperCase();
+  const url = String(model.originalUrl || model.url || model.path || "/");
+  const version = String(model.httpVersion ? `HTTP/${model.httpVersion}` : model.version || "HTTP/1.1");
+
+  let payload = body;
+  if (payload === undefined) {
+    if (Buffer.isBuffer(model.rawBody)) payload = model.rawBody;
+    else if (Buffer.isBuffer(model.body)) payload = model.body;
+    else if (typeof model.body === "string") payload = model.body;
+    else if (model.body && typeof model.body === "object") payload = model.body;
+    else payload = model.body !== undefined ? model.body : "";
+  }
+
+  return {
+    method,
+    url,
+    version,
+    headers,
+    body: bodyToBuffer(payload)
+  };
+}
+
+function buildRawRequest(model) {
+  const headLines = [`${model.method} ${model.url} ${model.version}`];
+  const headers = Object.assign({}, model.headers || {});
+  const hasHost = Object.keys(headers).some((key) => key.toLowerCase() === "host");
+  if (!hasHost) headers.Host = "localhost";
+
+  const hasLength = Object.keys(headers).some((key) => key.toLowerCase() === "content-length");
+  if (!hasLength && model.body && model.body.length) {
+    headers["Content-Length"] = String(model.body.length);
+  }
+
+  for (const [key, value] of Object.entries(headers)) {
+    if (Array.isArray(value)) {
+      for (const item of value) headLines.push(`${key}: ${item}`);
+    } else {
+      headLines.push(`${key}: ${value == null ? "" : value}`);
+    }
+  }
+
+  const head = Buffer.from(headLines.join("\r\n") + "\r\n\r\n", "utf8");
+  return Buffer.concat([head, model.body || Buffer.alloc(0)]);
+}
+
+function requestToHex(req, body, options) {
+  const opts = Object.assign({ width: 16, uppercase: true, maxBytes: MAX_BYTES }, options || {});
+  const model = normalizeRequest(req, body);
+  const raw = buildRawRequest(model);
+  const truncated = raw.length > opts.maxBytes;
+  const slice = truncated ? raw.subarray(0, opts.maxBytes) : raw;
+
+  return {
+    ok: true,
+    version: VERSION,
+    method: model.method,
+    url: model.url,
+    headers: model.headers,
+    bodyBytes: model.body ? model.body.length : 0,
+    bytes: raw.length,
+    truncated,
+    hex: toHex(slice, { spaced: true, uppercase: opts.uppercase }),
+    hexCompact: toHex(slice, { spaced: false, uppercase: opts.uppercase }),
+    dump: hexDump(slice, { width: opts.width, uppercase: opts.uppercase }),
+    requestLine: `${model.method} ${model.url} ${model.version}`
+  };
+}
+
+// ==================================================================
+// LOG -> DIAGNÓSTICO
+// ==================================================================
+
+const RULES = [
+  {
+    kind: "module",
+    severity: "error",
+    re: /(Cannot find module|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND)/i,
+    hint: "O Node não achou um módulo/arquivo. Pode ser nome errado, caminho relativo errado ou dependência não instalada.",
+    fix: "Confira o caminho do require/import e rode `npm install` (ou `npm install <pacote>`) na pasta do projeto."
+  },
+  {
+    kind: "port",
+    severity: "error",
+    re: /EADDRINUSE/i,
+    hint: "A porta já está em uso por outro processo (geralmente outra instância do ResenJS).",
+    fix: "Feche o processo antigo ou use outra porta: `$env:PORT=3016; node Resen.js`."
+  },
+  {
+    kind: "connection",
+    severity: "error",
+    re: /(ECONNREFUSED|ERR_CONNECTION_REFUSED|Connection refused)/i,
+    hint: "Ninguém está escutando nesse host/porta. O servidor pode estar desligado ou o endereço está errado.",
+    fix: "Inicie o Resen.js, confirme a porta em /api/config e use `http://localhost:<porta>`."
+  },
+  {
+    kind: "timeout",
+    severity: "error",
+    re: /(ETIMEDOUT|timeout|timed out|ERR_CONNECTION_TIMED_OUT)/i,
+    hint: "A conexão demorou demais. Firewall, rede ou um serviço externo lento.",
+    fix: "Teste a URL no navegador, verifique firewall/proxy e aumente o timeout só se o serviço for realmente lento."
+  },
+  {
+    kind: "dns",
+    severity: "error",
+    re: /(ENOTFOUND|EAI_AGAIN|getaddrinfo|ERR_NAME_NOT_RESOLVED)/i,
+    hint: "O hostname não foi resolvido. URL digitada errada ou DNS/rede fora.",
+    fix: "Confira a URL e a internet. Em redes locais, use IP em vez de nome."
+  },
+  {
+    kind: "file",
+    severity: "error",
+    re: /(ENOENT|no such file or directory)/i,
+    hint: "Um arquivo ou pasta não existe no caminho informado.",
+    fix: "Confira o caminho, crie a pasta (ex.: addons/client, public/skin, media/mp3) ou ajuste o nome do arquivo."
+  },
+  {
+    kind: "permission",
+    severity: "error",
+    re: /(EACCES|EPERM|permission denied|Access is denied)/i,
+    hint: "Sem permissão para ler/gravar esse caminho ou usar esse dispositivo.",
+    fix: "Rode o terminal como administrador, tire o arquivo do modo somente leitura ou escolha outra pasta."
+  },
+  {
+    kind: "syntax",
+    severity: "error",
+    re: /(SyntaxError|Unexpected token|Unexpected end of input|Invalid or unexpected token|missing \)|missing \])/i,
+    hint: "Erro de sintaxe: chave, parêntese, vírgula, aspas ou template string fora do lugar.",
+    fix: "Abra o arquivo/linha indicada no stack e confira chaves/parênteses. Rode `node --check arquivo.js`."
+  },
+  {
+    kind: "reference",
+    severity: "error",
+    re: /ReferenceError|is not defined/,
+    hint: "Uma variável/função foi usada antes de existir ou está fora do escopo.",
+    fix: "Declare a variável antes do uso ou confira o nome (typo). Em addons, verifique se o script do client foi carregado."
+  },
+  {
+    kind: "type-undefined",
+    severity: "error",
+    re: /(Cannot read propert(?:y|ies) of (?:undefined|null)|Cannot set propert(?:y|ies) of (?:undefined|null))/i,
+    hint: "Você tentou acessar uma propriedade de algo undefined/null.",
+    fix: "Use optional chaining (`obj?.prop`) e confira se o objeto/estado já foi carregado antes de acessar."
+  },
+  {
+    kind: "not-function",
+    severity: "error",
+    re: /is not a function/,
+    hint: "O valor chamado não é uma função (nome errado, import errado ou objeto ainda não pronto).",
+    fix: "Confira se o módulo exporta essa função e se o addon foi registrado antes de chamar."
+  },
+  {
+    kind: "type",
+    severity: "error",
+    re: /\bTypeError\b/,
+    hint: "Tipo inesperado: valor undefined, número onde era objeto, etc.",
+    fix: "Valide os dados que vêm da rede/banco antes de usar e veja a linha do stack."
+  },
+  {
+    kind: "range",
+    severity: "error",
+    re: /\bRangeError\b|Maximum call stack size exceeded|Invalid array length/i,
+    hint: "Valor fora do intervalo permitido ou recursão infinita.",
+    fix: "Confira índices de arrays, limites de áudio/velocidade e condição de parada da recursão."
+  },
+  {
+    kind: "cors",
+    severity: "error",
+    re: /(CORS|Access-Control-Allow-Origin|cross-origin)/i,
+    hint: "O navegador bloqueou uma requisição entre origens diferentes.",
+    fix: "Libere o CORS no servidor (o ResenJS já usa origin: '*') ou sirva página e API na mesma origem."
+  },
+  {
+    kind: "http-404",
+    severity: "warn",
+    re: /(GET|POST|PUT|DELETE|PATCH)\s+\S+\s+404|Failed to load resource.*404|404 \(Not Found\)/i,
+    hint: "A rota/arquivo não existe no servidor.",
+    fix: "Confira a URL e se o addon que registra a rota carregou. Veja /api/addons e os logs de setup."
+  },
+  {
+    kind: "http-500",
+    severity: "error",
+    re: /(GET|POST|PUT|DELETE|PATCH)\s+\S+\s+500|500 \(Internal Server Error\)/i,
+    hint: "O servidor quebrou ao responder essa rota.",
+    fix: "Veja o stack no terminal do Resen.js; quase sempre é um addon ou arquivo JSON inválido."
+  },
+  {
+    kind: "socket",
+    severity: "warn",
+    re: /(socket\.io|WebSocket|websocket|TransportError|disconnect|reconnect)/i,
+    hint: "A conexão em tempo real caiu ou não completou o handshake.",
+    fix: "Confirme se o servidor está rodando, se a porta é a mesma e se não há proxy bloqueando /socket.io."
+  },
+  {
+    kind: "autoplay",
+    severity: "warn",
+    re: /(NotAllowedError|play\(\) failed|autoplay|DOMException.*user gesture|gesture)/i,
+    hint: "O navegador exige um clique do usuário para tocar áudio.",
+    fix: "Clique em 'Ativar som' / play. O ResenJS mostra o botão de unlock automaticamente."
+  },
+  {
+    kind: "capture",
+    severity: "error",
+    re: /(getDisplayMedia|share audio|Compartilhar áudio|NotFoundError.*audio|NotReadableError)/i,
+    hint: "A captura de tela/áudio do PC foi negada ou não encontrou faixa de áudio.",
+    fix: "Use Chrome/Edge em localhost/https, escolha a tela e marque 'Compartilhar áudio do computador'."
+  },
+  {
+    kind: "json",
+    severity: "error",
+    re: /(Unexpected token .+ in JSON|JSON\.parse|is not valid JSON)/i,
+    hint: "Um JSON está malformado (vírgula sobrando, aspas simples, comentário etc.).",
+    fix: "Valide o arquivo (`node -e \"JSON.parse(require('fs').readFileSync('arquivo','utf8'))\"`)."
+  },
+  {
+    kind: "memory",
+    severity: "error",
+    re: /(JavaScript heap out of memory|ENOMEM|allocation failed)/i,
+    hint: "O processo ficou sem memória.",
+    fix: "Reduza buffers/uploads, evite loops infinitos e rode `node --max-old-space-size=4096 Resen.js`."
+  },
+  {
+    kind: "deprecation",
+    severity: "warn",
+    re: /(DeprecationWarning|deprecated)/i,
+    hint: "Uma API antiga ainda funciona, mas vai ser removida.",
+    fix: "Atualize a dependência/uso quando possível; não impede o app de rodar agora."
+  },
+  {
+    kind: "warning",
+    severity: "warn",
+    re: /(Warning|Aviso|WARN)\b/i,
+    hint: "Aviso: não quebrou, mas merece atenção.",
+    fix: "Leia a mensagem e o arquivo/linha para decidir se precisa corrigir."
+  }
+];
+
+function stackLocation(line) {
+  const text = String(line || "");
+  const patterns = [
+    /((?:[A-Za-z]:\\|file:\/\/\/|\/|https?:\/\/)[^()]*?):(\d+):(\d+)/,
+    /\bat\s+([^()\s]+)\s+\(([^()]+):(\d+):(\d+)\)/
+  ];
+
+  for (const re of patterns) {
+    const match = text.match(re);
+    if (!match) continue;
+    let file = match[1] || "";
+    let lineNumber = match[2] || "";
+    let column = match[3] || "";
+    if (match.length > 4) {
+      file = match[2] || "";
+      lineNumber = match[3] || "";
+      column = match[4] || "";
+    }
+    if (!file || file === "native") continue;
+    return { file, line: Number(lineNumber) || 0, column: Number(column) || 0 };
+  }
+
+  return null;
+}
+
+function classifyLine(rawLine) {
+  const line = String(rawLine || "");
+  if (!line.trim()) return null;
+
+  const lower = line.toLowerCase();
+  let severity = "info";
+  if (/\b(error|erro|exception|failed|falhou|fatal|panic)\b/i.test(line)) severity = "error";
+  else if (/\b(warn|warning|aviso|deprecated)\b/i.test(line)) severity = "warn";
+
+  const matched = [];
+  for (const rule of RULES) {
+    if (rule.re.test(line)) matched.push(rule);
+  }
+
+  if (!matched.length && severity === "info") return null;
+
+  const primary = matched.find((rule) => rule.severity === "error") || matched[0];
+  const location = stackLocation(line);
+  const clean = line.replace(/\s+/g, " ").trim().slice(0, 600);
+
+  return {
+    kind: primary ? primary.kind : "log",
+    severity: primary ? primary.severity : severity,
+    message: clean,
+    file: location ? location.file : null,
+    line: location ? location.line : null,
+    column: location ? location.column : null,
+    hint: primary ? primary.hint : "Mensagem de log; use o contexto abaixo para entender.",
+    fix: primary ? primary.fix : "Confira o fluxo que gerou a mensagem.",
+    matched: matched.map((rule) => rule.kind)
+  };
+}
+
+function safeStringify(value) {
+  const seen = new WeakSet();
+  try {
+    return JSON.stringify(value, (key, item) => {
+      if (typeof item === "object" && item !== null) {
+        if (seen.has(item)) return "[Circular]";
+        seen.add(item);
+      }
+      if (typeof item === "bigint") return String(item);
+      if (item instanceof Error) return { name: item.name, message: item.message, stack: item.stack };
+      return item;
+    });
+  } catch (_) {
+    return String(value);
+  }
+}
+
+function formatConsoleEntry(entry) {
+  if (entry == null) return "";
+  if (typeof entry === "string") return entry;
+  if (Buffer.isBuffer(entry)) return entry.toString("utf8");
+  if (entry instanceof Error) return `${entry.name || "Error"}: ${entry.message}\n${entry.stack || ""}`;
+
+  const level = String(entry.level || entry.type || "log").toLowerCase();
+  const args = entry.args != null ? entry.args : entry.message != null ? [entry.message] : [entry];
+  const list = Array.isArray(args) ? args : [args];
+  const text = list
+    .map((arg) => {
+      if (typeof arg === "string") return arg;
+      if (arg instanceof Error) return `${arg.name}: ${arg.message}\n${arg.stack || ""}`;
+      try {
+        return typeof arg === "object" ? safeStringify(arg) : String(arg);
+      } catch (_) {
+        return String(arg);
+      }
+    })
+    .join(" ");
+
+  const time = entry.time || entry.timestamp || entry.ts;
+  const stack = entry.stack ? `\n${entry.stack}` : "";
+  return `${time ? `[${time}] ` : ""}${level.toUpperCase()} ${text}${stack}`;
+}
+
+function toLogLines(input) {
+  if (Array.isArray(input)) return input.map(formatConsoleEntry).join("\n");
+  if (input && typeof input === "object") {
+    if (Array.isArray(input.logs)) return toLogLines(input.logs);
+    if (Array.isArray(input.entries)) return toLogLines(input.entries);
+    if (typeof input.message === "string") return input.message;
+    return safeStringify(input);
+  }
+  return String(input == null ? "" : input);
+}
+
+function translateLog(input, options) {
+  const opts = Object.assign({ includeHex: false, maxLines: 5000, context: 1 }, options || {});
+  const text = toLogLines(input).slice(0, MAX_BYTES);
+  const rawLines = text.split(/\r?\n/).slice(0, opts.maxLines);
+  const issues = [];
+  const items = [];
+
+  rawLines.forEach((raw, index) => {
+    const issue = classifyLine(raw);
+    if (!issue) return;
+    issue.raw = raw;
+    issue.lineIndex = index + 1;
+
+    // junta as linhas de stack que vêm logo depois do erro
+    const stack = [];
+    for (let i = index + 1; i < Math.min(rawLines.length, index + 8); i++) {
+      const next = rawLines[i];
+      if (!next || !/^\s+at\s|^\s*at\s|^\s*[-^]+\s*$|^\s*\|/.test(next)) break;
+      stack.push(next.trim());
+    }
+    if (stack.length) {
+      issue.stack = stack.slice(0, 6);
+      if (!issue.file) {
+        const location = stackLocation(stack[0]);
+        if (location) {
+          issue.file = location.file;
+          issue.line = location.line;
+          issue.column = location.column;
+        }
+      }
+    }
+    issues.push(issue);
+    items.push(issue);
+  });
+
+  // agrupa por tipo + mensagem normalizada
+  const grouped = new Map();
+  for (const issue of issues) {
+    const key = `${issue.kind}|${issue.message.replace(/\d+/g, "#")}`;
+    if (!grouped.has(key)) {
+      grouped.set(key, Object.assign({}, issue, { count: 0, lines: [] }));
+    }
+    const item = grouped.get(key);
+    item.count++;
+    item.lines.push(issue.lineIndex);
+  }
+
+  const diagnostics = Array.from(grouped.values())
+    .sort((a, b) => {
+      const weight = { error: 0, warn: 1, info: 2 };
+      return (weight[a.severity] ?? 3) - (weight[b.severity] ?? 3) || b.count - a.count;
+    })
+    .slice(0, 80);
+
+  const summary = {
+    lines: rawLines.length,
+    issueLines: issues.length,
+    errors: diagnostics.filter((item) => item.severity === "error").length,
+    warnings: diagnostics.filter((item) => item.severity === "warn").length,
+    infos: diagnostics.filter((item) => item.severity === "info").length,
+    unique: diagnostics.length,
+    top: diagnostics[0]
+      ? {
+          kind: diagnostics[0].kind,
+          message: diagnostics[0].message,
+          severity: diagnostics[0].severity,
+          count: diagnostics[0].count
+        }
+      : null
+  };
+
+  const report = buildReport(diagnostics, summary, text, opts);
+
+  return {
+    ok: true,
+    version: VERSION,
+    summary,
+    diagnostics,
+    issues,
+    report,
+    hex: opts.includeHex ? toHex(text, { spaced: true }) : undefined
+  };
+}
+
+function buildReport(diagnostics, summary, text, opts) {
+  const lines = [];
+  lines.push("# Ninfa — diagnóstico de console");
+  lines.push("");
+  lines.push(`Gerado em: ${new Date().toISOString()}`);
+  lines.push(
+    `Linhas: ${summary.lines} • Erros: ${summary.errors} • Avisos: ${summary.warnings} • Infos: ${summary.infos}`
+  );
+  lines.push("");
+
+  if (!diagnostics.length) {
+    lines.push("Nenhum erro reconhecido. Se o problema continuar, cole o log completo abaixo.");
+  } else {
+    diagnostics.forEach((item, index) => {
+      lines.push(`## ${index + 1}. [${item.severity.toUpperCase()}] ${item.kind}`);
+      lines.push("");
+      lines.push(`- **Mensagem:** ${item.message}`);
+      if (item.file) {
+        lines.push(`- **Onde:** \`${item.file}:${item.line || "?"}:${item.column || "?"}\``);
+      }
+      lines.push(`- **Ocorrências:** ${item.count} (linha(s) ${item.lines.join(", ")})`);
+      lines.push(`- **Causa provável:** ${item.hint}`);
+      lines.push(`- **Como corrigir:** ${item.fix}`);
+      if (item.stack && item.stack.length) {
+        lines.push("- **Stack:**");
+        lines.push("```");
+        item.stack.forEach((stackLine) => lines.push(stackLine));
+        lines.push("```");
+      }
+      lines.push("");
+    });
+  }
+
+  const excerpt = text.split(/\r?\n/).slice(0, 200).join("\n");
+  if (excerpt.trim()) {
+    lines.push("## Log original (início)");
+    lines.push("```");
+    lines.push(excerpt.slice(0, 12000));
+    lines.push("```");
+  }
+
+  if (opts.includeHex) {
+    lines.push("");
+    lines.push("## Log em HEX");
+    lines.push("```");
+    lines.push(hexDump(text, { width: 16 }));
+    lines.push("```");
+  }
+
+  return lines.join("\n");
+}
+
+function translateConsole(entries, options) {
+  return translateLog(entries, options);
+}
+
+function analyzeRequest(req, body, options) {
+  const start = Date.now();
+  const result = requestToHex(req, body, options);
+  result.analysis = translateLog(
+    `${result.method} ${result.url} ${result.bytes}B ${result.bodyBytes}B`,
+    { includeHex: false }
+  ).summary;
+  result.elapsedMs = Date.now() - start;
+  return result;
+}
+
+// ==================================================================
+// CLI
+// ==================================================================
+
+function helpText() {
+  return [
+    "ninfa.code — HEX + tradutor de console para o ResenJS",
+    "",
+    "Uso:",
+    "  node ninfa.code --hex \"texto\"",
+    "  node ninfa.code --decode \"48 65 6C 6C 6F\"",
+    "  node ninfa.code --request request.http",
+    "  node ninfa.code --log server.log",
+    "  type server.log | node ninfa.code --log -",
+    "  node ninfa.code --log server.log --json",
+    "  node ninfa.code --log server.log --out ninfa-report.md",
+    "",
+    "Opções:",
+    "  --hex <texto>          Converte texto em HEX",
+    "  --hex-file <arquivo>   Converte o conteúdo do arquivo em HEX",
+    "  --decode <hex>         Converte HEX em texto",
+    "  --request <arquivo>    Lê um HTTP cru (ou JSON com method/url/headers/body)",
+    "  --log <arquivo|->      Traduz o log (use - para stdin)",
+    "  --json                 Saída em JSON",
+    "  --width <n>            Largura do dump (padrão 16)",
+    "  --no-upper             HEX em minúsculas",
+    "  --include-hex          Inclui o log em HEX no relatório",
+    "  --out <arquivo>        Salva a saída",
+    "  --version              Mostra a versão",
+    "  --help                 Mostra esta ajuda"
+  ].join("\n");
+}
+
+function readInput(file) {
+  if (!file || file === "-") return fs.readFileSync(0, "utf8");
+  return fs.readFileSync(path.resolve(process.cwd(), file), "utf8");
+}
+
+function main(argv) {
+  const args = argv.slice(2);
+  const opts = {
+    mode: null,
+    value: null,
+    file: null,
+    json: false,
+    width: 16,
+    uppercase: true,
+    includeHex: false,
+    out: null
+  };
+
+  const take = (index) => args[index + 1];
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    switch (arg) {
+      case "--help":
+      case "-h":
+        console.log(helpText());
+        return 0;
+      case "--version":
+      case "-v":
+        console.log(`ninfa.code v${VERSION}`);
+        return 0;
+      case "--json":
+        opts.json = true;
+        break;
+      case "--no-upper":
+        opts.uppercase = false;
+        break;
+      case "--include-hex":
+        opts.includeHex = true;
+        break;
+      case "--width":
+        opts.width = clampInt(take(i), 1, 32, 16);
+        i++;
+        break;
+      case "--out":
+        opts.out = take(i);
+        i++;
+        break;
+      case "--hex":
+        opts.mode = "hex";
+        opts.value = take(i);
+        i++;
+        break;
+      case "--hex-file":
+        opts.mode = "hex";
+        opts.file = take(i);
+        i++;
+        break;
+      case "--decode":
+        opts.mode = "decode";
+        opts.value = take(i);
+        i++;
+        break;
+      case "--request":
+        opts.mode = "request";
+        opts.file = take(i);
+        i++;
+        break;
+      case "--log":
+        opts.mode = "log";
+        opts.file = take(i);
+        i++;
+        break;
+      default:
+        if (!arg.startsWith("-") && !opts.mode) {
+          opts.mode = "log";
+          opts.value = arg;
+        }
+        break;
+    }
+  }
+
+  if (!opts.mode) {
+    if (!process.stdin.isTTY) {
+      opts.mode = "log";
+      opts.file = "-";
+    } else {
+      console.log(helpText());
+      return 1;
+    }
+  }
+
+  let output = "";
+
+  try {
+    if (opts.mode === "hex") {
+      const value = opts.file ? readInput(opts.file) : opts.value != null ? opts.value : "";
+      const buffer = toBuffer(value);
+      if (opts.json) {
+        output = JSON.stringify(
+          {
+            ok: true,
+            bytes: buffer.length,
+            hex: toHex(buffer, { uppercase: opts.uppercase }),
+            hexCompact: toHex(buffer, { spaced: false, uppercase: opts.uppercase }),
+            dump: hexDump(buffer, { width: opts.width, uppercase: opts.uppercase })
+          },
+          null,
+          2
+        );
+      } else {
+        output = `${toHex(buffer, { uppercase: opts.uppercase })}\n\n${hexDump(buffer, {
+          width: opts.width,
+          uppercase: opts.uppercase
+        })}`;
+      }
+    } else if (opts.mode === "decode") {
+      const value = opts.file ? readInput(opts.file) : opts.value != null ? opts.value : "";
+      const decoded = fromHex(value);
+      output = opts.json
+        ? JSON.stringify({ ok: true, text: decoded }, null, 2)
+        : decoded;
+    } else if (opts.mode === "request") {
+      const raw = opts.value != null ? opts.value : readInput(opts.file);
+      let request = raw;
+      const trimmed = raw.trim();
+      if (trimmed.startsWith("{")) {
+        try {
+          request = JSON.parse(trimmed);
+        } catch (_) {
+          request = raw;
+        }
+      }
+      const result = requestToHex(request, undefined, {
+        width: opts.width,
+        uppercase: opts.uppercase
+      });
+      output = opts.json
+        ? JSON.stringify(result, null, 2)
+        : `${result.requestLine}\n${result.bytes} bytes (corpo: ${result.bodyBytes})\n\n${result.hex}\n\n${result.dump}`;
+    } else {
+      const raw = opts.value != null && opts.file == null ? opts.value : readInput(opts.file);
+      const result = translateLog(raw, { includeHex: opts.includeHex });
+      output = opts.json ? JSON.stringify(result, null, 2) : result.report;
+    }
+  } catch (err) {
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: false, error: err.message, stack: err.stack }, null, 2));
+    } else {
+      console.error(`ninfa.code ✗ ${err.message}`);
+    }
+    return 1;
+  }
+
+  if (opts.out) {
+    fs.writeFileSync(path.resolve(process.cwd(), opts.out), output, "utf8");
+    console.log(`✓ Salvo em ${opts.out}`);
+  } else {
+    console.log(output);
+  }
+
+  return 0;
+}
+
+if (require.main === module) {
+  process.exitCode = main(process.argv);
+}
+
+module.exports = {
+  VERSION,
+  toBuffer,
+  toHex,
+  fromHex,
+  normalizeHex,
+  hexDump,
+  logToHex,
+  parseRawRequest,
+  normalizeRequest,
+  buildRawRequest,
+  requestToHex,
+  analyzeRequest,
+  translateLog,
+  translateConsole,
+  toLogLines,
+  formatConsoleEntry,
+  safeStringify,
+  classifyLine,
+  stackLocation,
+  helpText
+};

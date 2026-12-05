@@ -1,0 +1,79 @@
+/* skin: Festa de 15 Anos — rosa, dourado e lilás */
+html[data-theme="festa-de-15-anos"],
+:root {
+  --bg: #150714;
+  --bg-2: #241126;
+  --bg-3: #331a33;
+  --panel: rgba(255, 95, 162, 0.07);
+  --panel-solid: #2a142b;
+  --panel-2: #190917;
+  --text: #fff4fb;
+  --muted: #d2a7c0;
+  --border: rgba(255, 200, 87, 0.24);
+  --border-strong: rgba(255, 200, 87, 0.46);
+  --accent: #ff5fa2;
+  --accent-2: #ffc857;
+  --accent-3: #b388ff;
+  --danger: #ff4d7d;
+  --ok: #ffc857;
+  --neon-hue: 334;
+  --display-font: Georgia, "Times New Roman", serif;
+}
+
+html[data-theme="festa-de-15-anos"] body {
+  background:
+    radial-gradient(circle at 14% 0%, rgba(255, 95, 162, 0.26), transparent 42%),
+    radial-gradient(circle at 88% 12%, rgba(179, 136, 255, 0.22), transparent 46%),
+    radial-gradient(circle at 50% 100%, rgba(255, 200, 87, 0.14), transparent 52%),
+    linear-gradient(150deg, #130612, #261226 55%, #10050e);
+}
+
+html[data-theme="festa-de-15-anos"] body::after {
+  background-image:
+    radial-gradient(circle, rgba(255, 200, 87, 0.12) 1px, transparent 1.5px),
+    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+  background-size: 36px 36px, 48px 48px;
+}
+
+html[data-theme="festa-de-15-anos"] .brand h1 {
+  background: linear-gradient(90deg, #ff5fa2, #ffc857, #b388ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+html[data-theme="festa-de-15-anos"] .card {
+  border-color: rgba(255, 200, 87, 0.26);
+  background: linear-gradient(180deg, rgba(255, 95, 162, 0.06), rgba(0, 0, 0, 0.24));
+}
+
+html[data-theme="festa-de-15-anos"] .card h2 {
+  color: #ffc857;
+  font-family: var(--display-font);
+  letter-spacing: 0.06em;
+}
+
+html[data-theme="festa-de-15-anos"] .neon-btn {
+  background: linear-gradient(180deg, #ff5fa2, #c2316d);
+  border-color: rgba(255, 200, 87, 0.7);
+  box-shadow: 0 0 calc(9px + var(--beat) * 30px) rgba(255, 95, 162, 0.55);
+}
+
+html[data-theme="festa-de-15-anos"] .room-item .room-dot {
+  background: #ffc857;
+  box-shadow: 0 0 14px #ffc857;
+}
+
+html[data-theme="festa-de-15-anos"] .playlist-item.current {
+  border-color: rgba(255, 200, 87, 0.85);
+  background: rgba(255, 95, 162, 0.12);
+}
+
+html[data-theme="festa-de-15-anos"] .brand-badge {
+  color: #ffc857;
+  border-color: rgba(255, 200, 87, 0.6);
+}
+
+html[data-theme="festa-de-15-anos"] .eyebrow {
+  color: #ffc857;
+  letter-spacing: 0.2em;
+}

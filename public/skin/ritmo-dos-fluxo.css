@@ -1,0 +1,64 @@
+/* skin: Ritmo dos Fluxo — rosa, roxo e ciano */
+html[data-theme="ritmo-dos-fluxo"],
+:root {
+  --bg: #0b0410;
+  --bg-2: #150820;
+  --bg-3: #201030;
+  --panel: rgba(255, 43, 214, 0.06);
+  --panel-solid: #1a0a25;
+  --panel-2: #0d0414;
+  --text: #fff0ff;
+  --muted: #b58cc6;
+  --border: rgba(255, 43, 214, 0.2);
+  --border-strong: rgba(255, 43, 214, 0.42);
+  --accent: #ff2bd6;
+  --accent-2: #7c4dff;
+  --accent-3: #00e5ff;
+  --danger: #ff2d6f;
+  --ok: #00e5ff;
+  --neon-hue: 312;
+  --display-font: "Arial Black", Impact, var(--font);
+}
+
+html[data-theme="ritmo-dos-fluxo"] body {
+  background:
+    radial-gradient(circle at 10% 0%, rgba(255, 43, 214, 0.24), transparent 40%),
+    radial-gradient(circle at 90% 18%, rgba(124, 77, 255, 0.24), transparent 46%),
+    radial-gradient(circle at 50% 100%, rgba(0, 229, 255, 0.12), transparent 50%),
+    linear-gradient(145deg, #09030d, #170921 55%, #08030b);
+}
+
+html[data-theme="ritmo-dos-fluxo"] .brand h1 {
+  background: linear-gradient(90deg, #ff2bd6, #7c4dff, #00e5ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+html[data-theme="ritmo-dos-fluxo"] .card {
+  border-color: rgba(255, 43, 214, 0.24);
+}
+
+html[data-theme="ritmo-dos-fluxo"] .card h2 {
+  color: #ff2bd6;
+  text-shadow: 0 0 14px rgba(255, 43, 214, 0.45);
+}
+
+html[data-theme="ritmo-dos-fluxo"] .neon-btn {
+  background: linear-gradient(180deg, #ff2bd6, #a0007f);
+  border-color: rgba(255, 43, 214, 0.8);
+  box-shadow: 0 0 calc(8px + var(--beat) * 30px) rgba(255, 43, 214, 0.55);
+}
+
+html[data-theme="ritmo-dos-fluxo"] .room-item .room-dot {
+  background: #7c4dff;
+  box-shadow: 0 0 14px #7c4dff;
+}
+
+html[data-theme="ritmo-dos-fluxo"] .playlist-item {
+  border-left-color: #ff2bd6;
+}
+
+html[data-theme="ritmo-dos-fluxo"] .brand-badge {
+  color: #00e5ff;
+  border-color: #00e5ff;
+}

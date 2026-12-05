@@ -1,0 +1,19 @@
+// servercom.sub15 — perfil de servidor padrão do ResenJS
+// Uso: node server.js   ou   node Resen.js --config servercom.sub15
+//
+// Este arquivo é lido pelo Resen.js quando passado em --config.
+// Ele NÃO substitui o servidor: apenas define o perfil desta instância.
+//
+// Tudo aqui é STANDARD por padrão. O usuário escolhe outro tema/sala
+// na própria interface. Para carregar uma rádio personalizada, defina
+// radioStation: "radiostation.sub15" (ou outro arquivo).
+
+module.exports = {
+  name: "ResenJS",
+  port: 3015,
+  openAccess: true,
+  defaultRoom: "party",
+  defaultTheme: "default",
+  radioStation: null,
+  motto: "Rádio compartilhada, jam sync e addons."
+};
